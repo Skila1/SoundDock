@@ -20,6 +20,8 @@ import { toast } from "sonner";
 import { saveTracksOffline } from "@/lib/offlineFill";
 import { usePlayer } from "@/stores/player";
 import { useTrackActions } from "./TrackActions";
+import { hasPerm } from "@/lib/perms";
+import { shareTracks } from "@/features/share/ShareDialog";
 
 export const TRACK_DND_MIME = "application/x-sounddock-tracks";
 
@@ -153,6 +155,11 @@ export function TrackList({
     [favs.data]
   );
   const admin = !!me.data?.is_admin;
+  const canShare = hasPerm(me.data, "share.create");
+  const shareRow = (t: Track) => {
+    const ids = targetIds(t);
+    shareTracks(ids, ids.length > 1 ? `${ids.length} songs` : t.title);
+  };
 
   useEffect(() => {
     const ids = new Set(tracks.map((t) => t.id));
@@ -430,6 +437,7 @@ export function TrackList({
                 <DropdownMenuItem onSelect={() => doFav(t)}>{favSet.has(t.id) ? "Unfavourite" : "Favourite"}</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => openPlaylist(t)}>Add to playlist</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => saveTracksOffline(targetIds(t))}>Save offline</DropdownMenuItem>
+                {canShare && t.source !== "youtube" && <DropdownMenuItem onSelect={() => shareRow(t)}>Share…</DropdownMenuItem>}
                 <DropdownMenuItem onSelect={() => navigate(`/tracks/${t.id}`)}>Go to track info</DropdownMenuItem>
                 {admin && t.source !== "youtube" && <DropdownMenuItem onSelect={() => useTrackActions.getState().openEdit(t.id)}>Edit…</DropdownMenuItem>}
                 {admin && t.source !== "youtube" && (
@@ -464,6 +472,7 @@ export function TrackList({
         <ContextMenuItem onSelect={() => doFav(t)}>{favSet.has(t.id) ? "Unfavourite" : "Favourite"}</ContextMenuItem>
         <ContextMenuItem onSelect={() => openPlaylist(t)}>Add to playlist</ContextMenuItem>
         <ContextMenuItem onSelect={() => saveTracksOffline(targetIds(t))}>Save offline</ContextMenuItem>
+        {canShare && t.source !== "youtube" && <ContextMenuItem onSelect={() => shareRow(t)}>Share…</ContextMenuItem>}
         <ContextMenuItem onSelect={() => navigate(`/tracks/${t.id}`)}>Go to track info</ContextMenuItem>
                 {admin && t.source !== "youtube" && <ContextMenuItem onSelect={() => useTrackActions.getState().openEdit(t.id)}>Edit…</ContextMenuItem>}
         {admin && t.source !== "youtube" && (
@@ -533,6 +542,11 @@ export function TrackList({
           <Button size="sm" variant="secondary" onClick={() => { selected.forEach((id) => { const t = tracks.find((x) => x.id === id); if (t) downloadTrack(t); }); setSelected(new Set()); }}>
             Download
           </Button>
+          {canShare && (
+            <Button size="sm" variant="secondary" onClick={() => shareTracks([...selected], `${selected.size} songs`)}>
+              Share
+            </Button>
+          )}
           {admin && (
             <>
               <Button size="sm" variant="secondary" onClick={() => setBulkOpen(true)}>

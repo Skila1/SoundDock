@@ -24,6 +24,8 @@ import { SoftBoundary } from "@/app/ErrorBoundary";
 import { avatarDisplaySrc, pageIsActive } from "./presenceAvatar";
 import { refreshCatalogue, removeTracksFromCaches } from "@/lib/catalogue";
 import { toast } from "sonner";
+import { hasPerm } from "@/lib/perms";
+import { shareTracks } from "@/features/share/ShareDialog";
 
 function usePageActive() {
   const [active, setActive] = useState(pageIsActive);
@@ -300,6 +302,9 @@ export function QueuePanel({
         }
       },
       { kind: "item", label: "Save offline", onSelect: () => saveTracksOffline([item.track_id]) },
+      ...(hasPerm(me.data, "share.create") && isLibraryTrackId(item.track_id)
+        ? [{ kind: "item" as const, label: "Share…", onSelect: () => shareTracks([item.track_id], t?.title || "this song") }]
+        : []),
       ...(t ? [{ kind: "item" as const, label: "Download", onSelect: () => downloadTrack(t) }] : []),
       { kind: "sep" },
       { kind: "item", label: "Go to track info", onSelect: () => navigate(`/tracks/${item.track_id}`) },
