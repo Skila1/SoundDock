@@ -34,7 +34,7 @@ func (s *Server) activityLog(next http.Handler) http.Handler {
 			ID:        reqID,
 			IP:        clientIP(r),
 			Method:    r.Method,
-			Path:      r.URL.Path,
+			Path:      redactSharePath(r.URL.Path),
 			UserAgent: clipUA(r.UserAgent()),
 		}
 		r = r.WithContext(oplog.WithRequest(r.Context(), st))
@@ -76,7 +76,8 @@ func (s *Server) activityLog(next http.Handler) http.Handler {
 }
 
 func (s *Server) emitRequest(r *http.Request, st *oplog.Request, route string, status int, took time.Duration, capture *errorCapture, panicked any, stack []byte) {
-	category, label := describeRoute(r.Method, r.URL.Path, route)
+	path := redactSharePath(r.URL.Path)
+	category, label := describeRoute(r.Method, path, route)
 	cat, action, msg := st.Description()
 	if cat != "" {
 		category = cat
@@ -85,7 +86,7 @@ func (s *Server) emitRequest(r *http.Request, st *oplog.Request, route string, s
 		label = msg
 	}
 	if action == "" {
-		action = strings.ToLower(r.Method) + " " + firstNonEmpty(route, r.URL.Path)
+		action = strings.ToLower(r.Method) + " " + firstNonEmpty(route, path)
 	}
 	level := "info"
 	result := oplog.ResultSuccess
@@ -96,7 +97,7 @@ func (s *Server) emitRequest(r *http.Request, st *oplog.Request, route string, s
 		level, result = "warn", oplog.ResultFailure
 	}
 	details := st.Details()
-	details["path"] = r.URL.Path
+	details["path"] = path
 	if q := safeQuery(r.URL.Query()); len(q) > 0 {
 		details["query"] = q
 	}
@@ -110,6 +111,11 @@ func (s *Server) emitRequest(r *http.Request, st *oplog.Request, route string, s
 		params := map[string]any{}
 		for i, k := range rc.URLParams.Keys {
 			if k == "*" || i >= len(rc.URLParams.Values) {
+				continue
+			}
+			if k == "token" {
+				// Share and invite tokens are the credential itself.
+				params[k] = "[redacted]"
 				continue
 			}
 			params[k] = rc.URLParams.Values[i]
@@ -151,7 +157,7 @@ func (s *Server) emitRequest(r *http.Request, st *oplog.Request, route string, s
 		IP:         st.IP,
 		Action:     action,
 		Method:     r.Method,
-		Route:      firstNonEmpty(route, r.URL.Path),
+		Route:      firstNonEmpty(route, path),
 		Status:     &status,
 		DurationMs: &ms,
 		Result:     result,
@@ -252,6 +258,9 @@ func isNoisyRoute(method, path, route string) bool {
 	case path == "/api/v1/me/listen":
 		return true
 	case path == "/api/v1/auth/csrf":
+		return true
+	case strings.HasPrefix(path, "/api/v1/public/shares/"):
+		// Anonymous listeners; counted on the link itself.
 		return true
 	case strings.HasPrefix(path, "/api/v1/uploads/") && method == http.MethodPatch:
 		// Resumable upload chunks; the create and complete calls are kept.

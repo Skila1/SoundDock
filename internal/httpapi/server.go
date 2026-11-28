@@ -135,6 +135,14 @@ func (s *Server) Router() http.Handler {
 		r.Get("/auth/discord/callback", s.discordLoginCallback)
 		r.Get("/auth/csrf", s.csrf)
 		r.Get("/oauth/{provider}/callback", s.oauthCallback)
+		// Share links: anyone with the link, no account.
+		r.Route("/public/shares/{token}", func(r chi.Router) {
+			r.With(s.limit(ratelimit.ClassShare)).Get("/", s.publicShareGet)
+			r.With(s.limit(ratelimit.ClassShare)).Post("/view", s.publicShareView)
+			r.With(s.limit(ratelimit.ClassShare)).Post("/tracks/{trackID}/play", s.publicSharePlay)
+			r.Get("/tracks/{trackID}/stream", s.publicShareStream)
+			r.Get("/tracks/{trackID}/artwork", s.publicShareArtwork)
+		})
 
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
@@ -279,6 +287,10 @@ func (s *Server) Router() http.Handler {
 			})
 
 			r.Post("/stream-tokens", s.requirePerm("tracks.stream", s.streamTokens))
+			r.Get("/shares", s.myShares)
+			r.Post("/shares", s.requirePerm("share.create", s.createShare))
+			r.Patch("/shares/{id}", s.patchShare)
+			r.Delete("/shares/{id}", s.revokeShare)
 			r.Post("/imports/url", s.importURL)
 			r.Get("/imports/jobs", s.importJobs)
 			r.Post("/uploads", s.createUpload)
@@ -410,6 +422,7 @@ func (s *Server) Router() http.Handler {
 					r.Get("/playback/sessions/{id}", s.adminPlaybackSession)
 					r.Get("/discord/runtime", s.adminDiscordRuntime)
 					r.Get("/discord/servers", s.adminDiscordServers)
+					r.Get("/shares", s.adminShares)
 					r.Get("/discord/servers/{id}", s.adminDiscordServer)
 					r.Patch("/discord/servers/{id}", s.adminPatchDiscordServer)
 					r.Get("/discord/servers/{id}/activity", s.adminDiscordServerActivity)
@@ -634,6 +647,10 @@ func (s *Server) spa() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/rest/") {
 			writeErr(w, http.StatusNotFound, "not_found", "unknown api route")
+			return
+		}
+		if tok := shareTokenFromPath(r.URL.Path); tok != "" {
+			s.serveSharePage(w, r, tok)
 			return
 		}
 		p := strings.TrimPrefix(r.URL.Path, "/")

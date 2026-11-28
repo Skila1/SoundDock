@@ -1,5 +1,6 @@
 import {
   Activity,
+  Share2,
   Archive,
   Bot,
   ArchiveRestore,
@@ -74,7 +75,8 @@ export const adminNavGroups: readonly AdminNavGroup[] = [
       { to: "users", label: "Users", icon: Users },
       { to: "groups", label: "Groups", icon: UsersRound },
       { to: "access", label: "Access", icon: ShieldCheck },
-      { to: "connected", label: "Connected Services", icon: Link2 }
+      { to: "connected", label: "Connected Services", icon: Link2 },
+      { to: "shares", label: "Share Links", icon: Share2 }
     ]
   },
   {

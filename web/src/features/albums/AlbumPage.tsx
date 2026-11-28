@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
-import { Heart, ListPlus, Pencil, Shuffle, Trash2 } from "lucide-react";
+import { Heart, ListPlus, Pencil, Share2, Shuffle, Trash2 } from "lucide-react";
+import { useShareDialog } from "@/features/share/ShareDialog";
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { Artwork } from "@/components/media/Artwork";
@@ -77,6 +78,9 @@ export function AlbumPage() {
             <HeroIconButton label="Shuffle" onClick={() => play([...ids].sort(() => Math.random() - 0.5))} disabled={!ids.length}><Shuffle /></HeroIconButton>
             <HeroIconButton label={fav ? "Remove from favourites" : "Favourite"} active={fav} onClick={toggleFav}><Heart className={fav ? "fill-current" : ""} /></HeroIconButton>
             <HeroIconButton label="Add to queue" onClick={() => add(ids).then(() => toast.success("Added to queue"))} disabled={!ids.length}><ListPlus /></HeroIconButton>
+            {hasPerm(me.data, "share.create") && (
+              <HeroIconButton label="Share" disabled={!ids.length} onClick={() => useShareDialog.getState().open({ album_id: a.id, label: a.title })}><Share2 /></HeroIconButton>
+            )}
           </>
         }
         menu={[

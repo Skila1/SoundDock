@@ -11,7 +11,7 @@ describe("admin navigation", () => {
       ["Overview", ["Dashboard", "Activity"]],
       ["Library", ["Libraries", "Scan", "Catalog", "Media Settings"]],
       ["Storage", ["Storage", "Cleanup", "Archive", "Backups"]],
-      ["IAM", ["Users", "Groups", "Access", "Connected Services"]],
+      ["IAM", ["Users", "Groups", "Access", "Connected Services", "Share Links"]],
       ["Discord", ["Servers", "Bot", "Sign-in"]],
       ["System", ["Updates", "Integrations"]]
     ]);

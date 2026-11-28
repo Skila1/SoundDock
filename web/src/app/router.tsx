@@ -59,6 +59,7 @@ const PersonalLibraryPage = lazy(() => import("@/features/library/PersonalLibrar
 const PublicProfilePage = lazy(() => import("@/features/library/PublicProfilePage").then((m) => ({ default: m.PublicProfilePage })));
 const UploadPage = lazy(() => import("@/features/upload/UploadPage").then((m) => ({ default: m.UploadPage })));
 const ImportPage = lazy(() => import("@/features/imports/ImportPage").then((m) => ({ default: m.ImportPage })));
+const ShareLinksPage = lazy(() => import("@/features/share/ShareLinksPage").then((m) => ({ default: m.ShareLinksPage })));
 const ProfilePage = lazy(() => import("@/features/profile/ProfilePage").then((m) => ({ default: m.ProfilePage })));
 
 const BOOT_REQUEST_TIMEOUT_MS = 12_000;
@@ -160,6 +161,7 @@ export function AppRouter() {
           <Route path="/profile" element={<ProfilePage user={user} onRefresh={() => me.refetch()} />} />
           <Route path="/profile/devices" element={<DevicesPage />} />
           <Route path="/profile/party" element={<PartyLink />} />
+          <Route path="/profile/shares" element={<ShareLinksPage />} />
           <Route path="/admin" element={user.is_admin ? <AdminLayout /> : <ForbiddenPage />}>
             <Route index element={<AdminDashboard />} />
             <Route path="activity" element={<AdminActivity />} />
@@ -183,6 +185,7 @@ export function AppRouter() {
             <Route path="retention" element={<AdminRetention />} />
             <Route path="archive" element={<AdminArchive />} />
             <Route path="connected" element={<ConnectedServicesPage inAdmin />} />
+            <Route path="shares" element={<ShareLinksPage admin />} />
             <Route path="stats-migration" element={<AdminStatsMigration />} />
             {Object.entries(legacyAdminRedirects).map(([from, to]) => (
               <Route key={from} path={from} element={<Navigate to={to} replace />} />

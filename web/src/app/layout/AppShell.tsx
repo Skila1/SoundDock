@@ -17,6 +17,7 @@ import { ensureDiscordPresence } from "@/features/settings/discordPresence";
 import { queueDocked, useUi } from "@/stores/ui";
 import { InstallHint } from "@/components/pwa/InstallHint";
 import { TrackActionsHost } from "@/components/media/TrackActions";
+import { ShareHost } from "@/features/share/ShareDialog";
 import { api } from "@/lib/api";
 import type { User } from "@/types/api";
 
@@ -82,6 +83,7 @@ export function AppShell({ user }: { user: User }) {
       <LyricsSheet />
       <LyricsPrefetch />
       <TrackActionsHost />
+      <ShareHost />
       <Sheet open={ui.mobileNav} onOpenChange={(v) => ui.set({ mobileNav: v })}>
         <SheetContent side="left" title="Menu">
           <div className="mt-8" onClick={() => ui.set({ mobileNav: false })}>

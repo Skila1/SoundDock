@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
-import { Camera, ChevronDown, ChevronUp, Copy, Heart, ListPlus, Pencil, Radio as RadioIcon, RefreshCw, Shuffle, Trash2, Wand2 } from "lucide-react";
+import { Camera, ChevronDown, ChevronUp, Copy, Heart, ListPlus, Pencil, Radio as RadioIcon, RefreshCw, Share2, Shuffle, Trash2, Wand2 } from "lucide-react";
+import { useShareDialog } from "@/features/share/ShareDialog";
+import { hasPerm } from "@/lib/perms";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { Artwork } from "@/components/media/Artwork";
@@ -14,7 +16,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select } from "@/components/ui/select";
 import { artworkUrl, formatDuration, relativeTime } from "@/lib/utils";
 import { usePlayer } from "@/stores/player";
-import type { Playlist, Track } from "@/types/api";
+import type { Playlist, Track, User } from "@/types/api";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/ui/alert-dialog";
 import { UnmatchedPanel } from "./UnmatchedPanel";
@@ -36,6 +38,7 @@ type CollabRow = { id: string; username: string; display_name?: string };
 export function PlaylistPage() {
   const { id } = useParams();
   const qc = useQueryClient();
+  const me = useQuery({ queryKey: ["me"], queryFn: () => api.get<User>("/api/v1/me") });
   const play = usePlayer((s) => s.playTracks);
   const add = usePlayer((s) => s.add);
   const drag = useRef<number>(-1);
@@ -128,6 +131,9 @@ export function PlaylistPage() {
             <HeroIconButton label="Add to queue" disabled={!ids.length} onClick={() => add(ids).then(() => toast.success("Queued playlist"))}><ListPlus /></HeroIconButton>
             <HeroIconButton label="Start radio" disabled={!ids.length} onClick={startRadio}><RadioIcon /></HeroIconButton>
             <HeroIconButton label="Favourite" onClick={() => api.post("/api/v1/favourites", { type: "playlist", id: p.id, on: true }).then(() => toast.success("Favourited"))}><Heart /></HeroIconButton>
+            {hasPerm(me.data, "share.create") && (
+              <HeroIconButton label="Share" disabled={!ids.length} onClick={() => useShareDialog.getState().open({ playlist_id: p.id, label: p.name })}><Share2 /></HeroIconButton>
+            )}
             {p.external && (
               <Button
                 variant="secondary"

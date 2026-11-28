@@ -211,6 +211,7 @@ export function ProfilePage({ user, onRefresh }: { user: User; onRefresh: () => 
         <Button variant="outline" onClick={() => (window.location.href = "/settings/connected")}>Connected services</Button>
         <Button variant="outline" onClick={() => (window.location.href = "/profile/devices")}>Devices</Button>
         <Button variant="outline" onClick={() => useParty.getState().set({ open: true })}>Party</Button>
+        <Button variant="outline" onClick={() => (window.location.href = "/profile/shares")}>Share links</Button>
         <Button variant="outline" onClick={() => window.open("/api/v1/me/export")}>Export my data</Button>
         <Button variant="ghost" onClick={() => api.post("/api/v1/auth/logout-all").then(() => {
           resetClientSession();

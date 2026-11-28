@@ -469,3 +469,23 @@ export type LibraryGrantsStrict = {
   library_grants_strict: boolean;
 };
 
+
+export type ShareLink = {
+  id: string;
+  token: string;
+  path: string;
+  kind: "track" | "tracks" | "album" | "playlist";
+  source_id: string | null;
+  title: string;
+  created_by: string;
+  created_by_name: string;
+  expires_at: string | null;
+  revoked_at: string | null;
+  status: "active" | "expired" | "revoked";
+  view_count: number;
+  play_count: number;
+  last_viewed_at: string | null;
+  last_played_at: string | null;
+  created_at: string;
+  track_count: number;
+};

@@ -156,9 +156,19 @@ func (s *Server) streamTrack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var fileID uuid.UUID
+	kind := mediabusy.KindHTTPStream
+	if tokenUser != uuid.Nil {
+		kind = mediabusy.KindHMACStream
+	}
+	s.serveTrackMedia(w, r, id, quality, kind)
+}
+
+// serveTrackMedia sends a song's audio once the caller has been allowed to
+// play it.
+func (s *Server) serveTrackMedia(w http.ResponseWriter, r *http.Request, id uuid.UUID, quality string, kind string) {
+	var fileID, libID uuid.UUID
 	var key, codec string
-	err = s.Pool.QueryRow(r.Context(), `SELECT id, library_id, storage_key, codec FROM track_files WHERE track_id=$1 AND quality='original' AND deleted_at IS NULL LIMIT 1`, id).Scan(&fileID, &libID, &key, &codec)
+	err := s.Pool.QueryRow(r.Context(), `SELECT id, library_id, storage_key, codec FROM track_files WHERE track_id=$1 AND quality='original' AND deleted_at IS NULL LIMIT 1`, id).Scan(&fileID, &libID, &key, &codec)
 	if err != nil {
 		s.writeStreamMediaUnavailable(w, r, id)
 		return
@@ -168,10 +178,6 @@ func (s *Server) streamTrack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.ReleaseStreamSlot(r)
-	kind := mediabusy.KindHTTPStream
-	if tokenUser != uuid.Nil {
-		kind = mediabusy.KindHMACStream
-	}
 	releaseBusy := s.MediaBusy.Acquire(r.Context(), id, kind, mediabusy.NewHolder(kind))
 	defer releaseBusy()
 	prov, _, _, err := s.ProviderFor(r.Context(), libID)

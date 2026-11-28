@@ -15,6 +15,7 @@ const (
 	ClassIntegration Class = "integration"
 	ClassExternal    Class = "external"
 	ClassStreamSlot  Class = "stream"
+	ClassShare       Class = "share"
 )
 
 type window struct {
@@ -41,6 +42,7 @@ func New() *Limiter {
 			ClassIntegration: 300,
 			ClassExternal:    40,
 			ClassStreamSlot:  8,
+			ClassShare:       120,
 		},
 	}
 }

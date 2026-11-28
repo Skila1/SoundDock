@@ -7,6 +7,8 @@ import { api } from "@/lib/api";
 import { isLibraryTrackId } from "@/lib/utils";
 import { refreshCatalogue, removeTracksFromCaches } from "@/lib/catalogue";
 import { saveTracksOffline } from "@/lib/offlineFill";
+import { hasPerm } from "@/lib/perms";
+import { shareTracks } from "@/features/share/ShareDialog";
 import { usePlayer } from "@/stores/player";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -191,6 +193,9 @@ export function TrackMenuItems({
       <Item onSelect={() => void toggleFav()}>{fav ? "Unfavourite" : "Favourite"}</Item>
       <Item onSelect={() => actions.openPlaylist(targets)}>Add to playlist</Item>
       <Item onSelect={() => saveTracksOffline(targets)}>Save offline</Item>
+      {hasPerm(me.data, "share.create") && !youtube && (
+        <Item onSelect={() => shareTracks(targets, targets.length > 1 ? `${targets.length} songs` : track.title)}>Share…</Item>
+      )}
       {!youtube && <Item onSelect={() => navigate(`/tracks/${track.id}`)}>Go to track info</Item>}
       {track.album_id && <Item onSelect={() => navigate(`/albums/${track.album_id}`)}>Go to album</Item>}
       <Item onSelect={() => downloadTrack(track)}>Download</Item>

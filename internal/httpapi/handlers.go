@@ -577,6 +577,11 @@ func (s *Server) trackArtwork(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	s.writeTrackArtwork(w, r, id)
+}
+
+// writeTrackArtwork sends a song's cover once the caller may see the song.
+func (s *Server) writeTrackArtwork(w http.ResponseWriter, r *http.Request, id uuid.UUID) {
 	var albumID *uuid.UUID
 	var acq, acqRef string
 	if err := s.Pool.QueryRow(r.Context(), `

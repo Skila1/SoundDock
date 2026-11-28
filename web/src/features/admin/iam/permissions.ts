@@ -10,6 +10,7 @@ export const permissionAreas: PermissionArea[] = [
       { name: "tracks.read", label: "Browse the library", help: "See songs, albums, artists and search." },
       { name: "tracks.stream", label: "Play music", help: "Stream audio in the app and over the API." },
       { name: "playlists.write", label: "Make playlists", help: "Create, edit and share playlists." },
+      { name: "share.create", label: "Share links", help: "Make public links anyone can listen to without an account." },
       { name: "history.read", label: "Listening history", help: "See their history and stats." }
     ]
   },

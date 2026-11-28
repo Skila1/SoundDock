@@ -17,7 +17,11 @@ createRoot(document.getElementById("root")!).render(
   </StrictMode>
 );
 
-const updateSW = registerSW({
+// Public share pages are for people without an account: no offline app or
+// install prompts there.
+const sharePage = window.location.pathname.startsWith("/s/");
+
+const updateSW = sharePage ? () => Promise.resolve() : registerSW({
   immediate: true,
   onNeedRefresh() {
     toast("A new version of SoundDock is ready", {
@@ -43,6 +47,7 @@ const updateSW = registerSW({
 });
 
 window.addEventListener("beforeinstallprompt", () => {
+  if (sharePage) return;
   // Do not preventDefault - Chrome logs a warning unless we also call prompt().
   if (sessionStorage.getItem("sd-install-toast") === "1") return;
   sessionStorage.setItem("sd-install-toast", "1");
