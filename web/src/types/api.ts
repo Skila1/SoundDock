@@ -220,6 +220,8 @@ export type QueueState = {
   /** Songs left out because this Discord server cannot play their library. */
   server_skipped?: number;
   server_time?: string | null;
+  /** Someone DJing this session from Spotify with SoundDock Desktop. */
+  dj?: { name: string; title: string; artist: string; source: string } | null;
   listeners?: QueueListener[];
 };
 
@@ -465,9 +467,6 @@ export type LibraryGrant = {
 };
 
 /** server_settings.library_grants_strict - missing key is false (empty actions still grant read+stream). */
-export type LibraryGrantsStrict = {
-  library_grants_strict: boolean;
-};
 
 
 export type ShareLink = {

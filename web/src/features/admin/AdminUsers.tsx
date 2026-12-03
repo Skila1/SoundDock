@@ -326,6 +326,8 @@ function UserDrawer({
               )}
             </DrawerSection>
 
+            <DirectLibraryAccess userId={user.id} />
+
             <DrawerSection title="Upload limit" description={`Uploaded ${formatBytes(used)} of ${capLabel(effectiveCap)}.`}>
               {effectiveCap > 0 && <div className="mb-3"><Progress value={(used / effectiveCap) * 100} /></div>}
               <div className="flex flex-wrap items-center gap-2">
@@ -391,5 +393,39 @@ function UserDrawer({
         }}
       />
     </>
+  );
+}
+
+type DirectGrant = { id: string; library_id: string; library: string; actions: string[] };
+const actionLabel: Record<string, string> = { read: "Browse", stream: "Play", write: "Change" };
+
+/** Library access given to this one person, on top of their groups. Shown only when there is some. */
+function DirectLibraryAccess({ userId }: { userId: string }) {
+  const qc = useQueryClient();
+  const key = ["admin-user-library-grants", userId];
+  const q = useQuery({ queryKey: key, queryFn: () => api.get<DirectGrant[]>(`/api/v1/admin/users/${userId}/library-grants`) });
+  if (!q.data?.length) return null;
+  return (
+    <DrawerSection title="Extra library access" description="Given to this person directly, on top of what their groups decide. Library access for groups is set under Groups.">
+      <div className="flex flex-wrap gap-1.5">
+        {q.data.map((g) => (
+          <Chip
+            key={g.id}
+            removeLabel={`Remove ${g.library} access`}
+            onRemove={async () => {
+              try {
+                await api.del(`/api/v1/admin/libraries/${g.library_id}/grants/${g.id}`);
+                toast.success(`Removed ${g.library}`);
+                await qc.invalidateQueries({ queryKey: key });
+              } catch (e) {
+                toast.error(errorMessage(e, "Could not remove access"));
+              }
+            }}
+          >
+            {g.library}: {g.actions.map((a) => actionLabel[a]).filter(Boolean).join(", ") || "nothing"}
+          </Chip>
+        ))}
+      </div>
+    </DrawerSection>
   );
 }

@@ -478,13 +478,12 @@ func UserMayAccessLibrary(ctx context.Context, pool *pgxpool.Pool, userID, libra
 	var ok bool
 	err = pool.QueryRow(ctx, `
 		SELECT EXISTS (
+			SELECT 1 FROM user_library_access a
+			WHERE a.library_id=$1 AND a.user_id=$2 AND a.allowed
+		) OR EXISTS (
 			SELECT 1 FROM library_grants g
-			WHERE g.library_id=$1 AND (
-				g.user_id=$2
-				OR g.role_id IN (SELECT role_id FROM user_roles WHERE user_id=$2)
-			)
-			AND (g.actions IS NULL OR cardinality(g.actions)=0
-				OR g.actions && ARRAY['read','stream','write','admin'])
+			WHERE g.library_id=$1 AND g.user_id=$2
+				AND g.actions && ARRAY['read','stream','write','admin']
 		)`, libraryID, userID).Scan(&ok)
 	return ok, err
 }

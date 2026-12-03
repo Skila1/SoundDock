@@ -19,6 +19,7 @@ var apiKeyScopeMeta = []struct {
 	{"tracks.stream", "Stream audio"},
 	{"playlists.write", "Create and edit playlists"},
 	{"history.read", "Read listening history"},
+	{"party.dj", "DJ from Spotify (SoundDock Desktop)"},
 	{"library.upload", "Upload to writable libraries"},
 	{"library.import_url", "Remote URL import"},
 	{"library.create", "Create libraries"},

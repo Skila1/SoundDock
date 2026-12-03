@@ -266,3 +266,72 @@ func toStrings(v any) []string {
 	}
 	return out
 }
+
+func TestGroupLibraryAccessFollowsOrder(t *testing.T) {
+	f := newHierFixture(t)
+	ctx := context.Background()
+	fix := seedGrantLibs(t, f.s.Pool)
+	f.exec(`INSERT INTO library_grants (library_id, role_id, actions) SELECT $1, id, ARRAY['read','stream'] FROM roles WHERE name='User'`, fix.libA)
+	plain := f.user("lib-plain", "User")
+	blocked := f.user("lib-blocked", "User")
+	sees := func(id uuid.UUID, action string) bool {
+		return uuidIn(f.s.libraryIDsFor(ctx, &auth.User{ID: id}, action), fix.libA)
+	}
+	if !sees(plain, "read") || !sees(plain, "stream") || sees(plain, "write") {
+		t.Fatal("User's library access applies")
+	}
+
+	// A higher group's deny beats User's allow, and the rest is inherited.
+	noBrowse := f.group("no-browse", nil)
+	if code, got := f.call(f.s.adminPatchRole, http.MethodPatch, map[string]any{"library_rules": map[string]any{fix.libA.String(): map[string]string{"read": "deny", "write": "allow"}}}, "id", f.roleID(noBrowse)); code != 200 {
+		t.Fatalf("patch %d %v", code, got)
+	}
+	f.exec(`INSERT INTO user_roles (user_id, role_id) SELECT $1, id FROM roles WHERE name=$2`, blocked, noBrowse)
+	if sees(blocked, "read") || !sees(blocked, "stream") || !sees(blocked, "write") {
+		t.Fatal("the highest group decides library access")
+	}
+	// The group list reports its own library rules.
+	_, list := f.s.rolesList(t, f.admin)
+	for _, g := range list {
+		if g["name"] == noBrowse {
+			lr := g["library_rules"].(map[string]any)[fix.libA.String()].(map[string]any)
+			if lr["read"] != "deny" || lr["write"] != "allow" || lr["stream"] != nil {
+				t.Fatalf("library_rules %v", lr)
+			}
+		}
+	}
+	// Access given to one person still adds on top.
+	f.exec(`INSERT INTO library_grants (library_id, user_id, actions) VALUES ($1,$2,ARRAY['read'])`, fix.libA, blocked)
+	if !sees(blocked, "read") {
+		t.Fatal("a person's own grant adds access")
+	}
+
+	// JSON import by library name; inherit clears the setting.
+	var libName string
+	_ = f.s.Pool.QueryRow(ctx, `SELECT name FROM libraries WHERE id=$1`, fix.libA).Scan(&libName)
+	sf := shareFixture{s: f.s}
+	file := map[string]any{"groups": []map[string]any{{"name": noBrowse, "libraries": map[string]any{libName: map[string]string{"write": "inherit", "play": "deny"}}}}}
+	code, got := sf.do(t, f.admin, f.s.adminRolesImport, http.MethodPost, "/api/v1/admin/roles/import", file)
+	if code != 200 || !strings.Contains(strings.Join(toStrings(got["changes"]), "\n"), "library "+libName+" stream inherit -> deny") {
+		t.Fatalf("import %d %v", code, got)
+	}
+	if sees(blocked, "write") || sees(blocked, "stream") {
+		t.Fatal("imported library rules apply")
+	}
+	bad := map[string]any{"groups": []map[string]any{{"name": "Administrator", "libraries": map[string]any{libName: map[string]string{"read": "deny"}}}}}
+	if code, _ := sf.do(t, f.admin, f.s.adminRolesImport, http.MethodPost, "/api/v1/admin/roles/import", bad); code != 400 {
+		t.Fatalf("Administrator library change accepted: %d", code)
+	}
+	code, got = sf.do(t, f.admin, f.s.adminRolesExport, http.MethodGet, "/", nil)
+	found := false
+	for _, g := range got["groups"].([]any) {
+		gm := g.(map[string]any)
+		if gm["name"] == noBrowse {
+			l := gm["libraries"].(map[string]any)[libName].(map[string]any)
+			found = l["read"] == "deny" && l["stream"] == "deny"
+		}
+	}
+	if code != 200 || !found {
+		t.Fatalf("export library rules missing: %v", got)
+	}
+}

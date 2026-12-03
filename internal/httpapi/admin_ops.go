@@ -345,7 +345,7 @@ func (s *Server) adminLibraryGrantsGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := s.Pool.Query(r.Context(), `
-		SELECT g.id::text, g.library_id::text, g.user_id::text, g.role_id::text, g.actions,
+		SELECT g.id::text, g.library_id::text, g.user_id::text, g.role_id::text, g.actions, g.denied,
 			u.username, r.name
 		FROM library_grants g
 		LEFT JOIN users u ON u.id = g.user_id
@@ -361,8 +361,8 @@ func (s *Server) adminLibraryGrantsGet(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var gid, libID string
 		var userID, roleID, username, roleName *string
-		var actions []string
-		if err := rows.Scan(&gid, &libID, &userID, &roleID, &actions, &username, &roleName); err != nil {
+		var actions, denied []string
+		if err := rows.Scan(&gid, &libID, &userID, &roleID, &actions, &denied, &username, &roleName); err != nil {
 			continue
 		}
 		kind := "user"
@@ -377,6 +377,7 @@ func (s *Server) adminLibraryGrantsGet(w http.ResponseWriter, r *http.Request) {
 			"username":   username,
 			"role":       roleName,
 			"actions":    actions,
+			"denied":     denied,
 			"kind":       kind,
 		})
 	}
@@ -424,7 +425,7 @@ func (s *Server) adminLibraryGrantAdd(w http.ResponseWriter, r *http.Request) {
 	} else {
 		err = s.Pool.QueryRow(r.Context(), `SELECT id FROM library_grants WHERE library_id=$1 AND role_id=$2 LIMIT 1`, libID, body.RoleID).Scan(&existing)
 		if err == nil && existing != uuid.Nil {
-			_, err = s.Pool.Exec(r.Context(), `UPDATE library_grants SET actions=$2 WHERE id=$1 AND role_id IS NOT NULL`, existing, actions)
+			_, err = s.Pool.Exec(r.Context(), `UPDATE library_grants SET actions=$2::text[], denied=ARRAY(SELECT unnest(denied) EXCEPT SELECT unnest($2::text[])) WHERE id=$1 AND role_id IS NOT NULL`, existing, actions)
 		} else {
 			err = s.Pool.QueryRow(r.Context(), `
 				INSERT INTO library_grants (library_id, role_id, actions) VALUES ($1,$2,$3) RETURNING id`,
@@ -458,7 +459,7 @@ func (s *Server) adminLibraryGrantPatch(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	actions := normalizeGrantActions(body.Actions)
-	tag, err := s.Pool.Exec(r.Context(), `UPDATE library_grants SET actions=$3 WHERE id=$1 AND library_id=$2`, gid, libID, actions)
+	tag, err := s.Pool.Exec(r.Context(), `UPDATE library_grants SET actions=$3::text[], denied=ARRAY(SELECT unnest(denied) EXCEPT SELECT unnest($3::text[])) WHERE id=$1 AND library_id=$2`, gid, libID, actions)
 	if err != nil {
 		writeErr(w, 500, "db", err.Error())
 		return

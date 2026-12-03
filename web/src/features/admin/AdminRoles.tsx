@@ -49,6 +49,37 @@ export function inheritedFrom(groups: GroupRow[], index: number, perm: string): 
   return { allowed: false, from: null };
 }
 
+type LibraryAction = "read" | "stream" | "write";
+type LibraryRow = { id: string; name: string };
+const LIB_ACTIONS: { id: LibraryAction; label: string; help: string }[] = [
+  { id: "read", label: "Browse", help: "See it in lists and search" },
+  { id: "stream", label: "Play", help: "Stream its songs" },
+  { id: "write", label: "Change", help: "Upload, edit and remove songs" }
+];
+const libKey = (lib: string, action: LibraryAction) => `lib:${lib}:${action}`;
+
+/** One flat rule map per group: permission names plus lib:<id>:<action> keys. */
+function flatRules(g: GroupRow): Record<string, "allow" | "deny"> {
+  const out: Record<string, "allow" | "deny"> = { ...(g.rules || {}) };
+  for (const [lib, actions] of Object.entries(g.library_rules || {})) {
+    for (const [a, r] of Object.entries(actions || {})) if (r) out[libKey(lib, a as LibraryAction)] = r;
+  }
+  return out;
+}
+
+/** Splits changed flat rules back into permission rules and library rules. */
+function splitRules(changed: Record<string, Rule>) {
+  const rules: Record<string, Rule> = {};
+  const library_rules: Record<string, Record<string, Rule>> = {};
+  for (const [k, v] of Object.entries(changed)) {
+    if (k.startsWith("lib:")) {
+      const [, lib, action] = k.split(":");
+      (library_rules[lib] ||= {})[action] = v;
+    } else rules[k] = v;
+  }
+  return { rules, library_rules };
+}
+
 export function AdminRoles() {
   const qc = useQueryClient();
   const groups = useGroups();
@@ -58,7 +89,8 @@ export function AdminRoles() {
   const [createOpen, setCreateOpen] = useState(false);
   const [jsonOpen, setJsonOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const list = useMemo(() => groups.data || [], [groups.data]);
+  const libs = useQuery({ queryKey: ["libraries"], queryFn: () => api.get<LibraryRow[]>("/api/v1/libraries") });
+  const list = useMemo(() => (groups.data || []).map((g) => ({ ...g, rules: flatRules(g) })), [groups.data]);
   const selected = list.find((g) => g.id === selectedId) || list.find((g) => g.locked !== "top") || list[0] || null;
   const refresh = async () => {
     await Promise.all([qc.invalidateQueries({ queryKey: groupsKey }), qc.invalidateQueries({ queryKey: usersKey })]);
@@ -68,7 +100,7 @@ export function AdminRoles() {
     <div>
       <PageHeader
         title="Groups"
-        description="Groups are ordered. A person gets the permissions of their highest group. Each permission can be allowed, denied, or inherited from the groups below."
+        description="Groups are ordered. A person gets the permissions and library access of their highest group. Each setting can be allowed, denied, or inherited from the groups below."
         actions={
           <>
             <Button variant="secondary" onClick={() => setJsonOpen(true)}><Braces /> JSON</Button>
@@ -89,6 +121,7 @@ export function AdminRoles() {
               group={selected}
               groups={list}
               permissions={perms.data || []}
+              libraries={libs.data || []}
               users={users.data || []}
               guilds={guilds.data || []}
               onChanged={refresh}
@@ -106,7 +139,7 @@ export function AdminRoles() {
           setSelectedId(id || null);
         }}
       />
-      <JsonDialog open={jsonOpen} onOpenChange={setJsonOpen} onApplied={refresh} />
+      <JsonDialog open={jsonOpen} onOpenChange={setJsonOpen} onApplied={refresh} libraryName={libs.data?.[0]?.name} />
     </div>
   );
 }
@@ -219,6 +252,7 @@ function GroupEditor({
   group,
   groups,
   permissions,
+  libraries,
   users,
   guilds,
   onChanged,
@@ -227,6 +261,7 @@ function GroupEditor({
   group: GroupRow;
   groups: GroupRow[];
   permissions: Permission[];
+  libraries: LibraryRow[];
   users: AdminUserRow[];
   guilds: DiscordGuild[];
   onChanged: () => Promise<void>;
@@ -284,7 +319,7 @@ function GroupEditor({
         api.patch(`/api/v1/admin/roles/${group.id}`, {
           name: group.is_system ? undefined : name.trim(),
           description: desc.trim(),
-          rules: isAdmin || !Object.keys(changed).length ? undefined : changed
+          ...(isAdmin || !Object.keys(changed).length ? {} : splitRules(changed))
         }),
       "Group saved",
       "Could not save group"
@@ -341,7 +376,7 @@ function GroupEditor({
           (isAdmin ? (
             <p className="rounded-xl bg-surface-2/60 px-3 py-2 text-sm text-muted">Administrators can do everything, including changing these settings. This can't be changed.</p>
           ) : (
-            <PermissionEditor group={group} groups={groups} permissions={permissions} rules={rules} onChange={setRules} bottom={isBottom} />
+            <PermissionEditor group={group} groups={groups} permissions={permissions} libraries={libraries} rules={rules} onChange={setRules} bottom={isBottom} />
           ))}
         {tab === "members" && <Members group={group} users={users} members={members} busy={busy} run={run} />}
         {tab === "display" && (
@@ -359,7 +394,7 @@ function GroupEditor({
 
       {dirty && (
         <div className="sticky bottom-3 z-20 mx-3 mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface-2/95 px-4 py-2.5 shadow-card backdrop-blur sm:mx-5">
-          <span className="mr-auto text-sm">You have unsaved changes{Object.keys(changed).length ? ` to ${Object.keys(changed).length} ${Object.keys(changed).length === 1 ? "permission" : "permissions"}` : ""}.</span>
+          <span className="mr-auto text-sm">You have unsaved changes{Object.keys(changed).length ? ` to ${Object.keys(changed).length} ${Object.keys(changed).length === 1 ? "setting" : "settings"}` : ""}.</span>
           <Button size="sm" variant="ghost" disabled={busy} onClick={reset}>Reset</Button>
           <Button size="sm" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save changes"}</Button>
         </div>
@@ -382,6 +417,7 @@ function PermissionEditor({
   group,
   groups,
   permissions,
+  libraries,
   rules,
   onChange,
   bottom
@@ -389,6 +425,7 @@ function PermissionEditor({
   group: GroupRow;
   groups: GroupRow[];
   permissions: Permission[];
+  libraries: LibraryRow[];
   rules: Record<string, Rule>;
   onChange: (r: Record<string, Rule>) => void;
   bottom: boolean;
@@ -404,7 +441,9 @@ function PermissionEditor({
         .filter((a) => a.perms.length),
     [permissions, q]
   );
-  const visible = areas.flatMap((a) => a.perms.map((p) => p.name));
+  const libsShown = libraries.filter((l) => !q || l.name.toLowerCase().includes(q) || "library access browse play change".includes(q));
+  const libKeys = libsShown.flatMap((l) => LIB_ACTIONS.map((a) => libKey(l.id, a.id)));
+  const visible = [...areas.flatMap((a) => a.perms.map((p) => p.name)), ...libKeys];
   const set = (names: string[], rule: Rule) => {
     const next = { ...rules };
     names.forEach((n) => {
@@ -488,7 +527,49 @@ function PermissionEditor({
             </div>
           );
         })}
-        {!areas.length && <p className="text-sm text-muted">No permissions match.</p>}
+        {libsShown.length > 0 && (
+          <div>
+            <label className="mb-1.5 flex cursor-pointer items-center gap-2 text-xs font-semibold uppercase tracking-wider text-subtle">
+              <input type="checkbox" className="h-3.5 w-3.5 accent-[var(--sd-accent)]" checked={libKeys.every((k) => picked.has(k))} onChange={(e) => togglePick(libKeys, e.target.checked)} aria-label="Select all library access" />
+              Library access
+            </label>
+            <ul className="divide-y divide-border rounded-xl border border-border">
+              {libsShown.map((l) => {
+                const keys = LIB_ACTIONS.map((a) => libKey(l.id, a.id));
+                return (
+                  <li key={l.id} className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5", keys.some((k) => picked.has(k)) && "bg-accent/5")}>
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 shrink-0 cursor-pointer accent-[var(--sd-accent)]"
+                      checked={keys.every((k) => picked.has(k))}
+                      onChange={(e) => togglePick(keys, e.target.checked)}
+                      aria-label={`Select ${l.name}`}
+                    />
+                    <span className="min-w-[8rem] flex-1 text-sm font-medium">{l.name}</span>
+                    <span className="flex flex-wrap gap-3">
+                      {LIB_ACTIONS.map((a) => {
+                        const k = libKey(l.id, a.id);
+                        const rule: Rule = rules[k] || "inherit";
+                        const inh = inheritedFrom(groups, index, k);
+                        return (
+                          <span key={a.id} className="flex flex-col items-center gap-0.5" title={a.help}>
+                            <span className="text-[11px] font-medium text-muted">{a.label}</span>
+                            <TriState value={rule} onChange={(v) => set([k], v)} twoWay={bottom} label={`${a.label} ${l.name}`} />
+                            {rule === "inherit" && !bottom && (
+                              <span className={cn("text-[10px]", inh.allowed ? "text-success" : "text-subtle")}>{inh.from ? `${inh.allowed ? "On" : "Off"} via ${inh.from}` : "Off"}</span>
+                            )}
+                          </span>
+                        );
+                      })}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="mt-1.5 text-xs text-subtle">Administrators can use every library. Access given to one person, on their page under Users, adds to this.</p>
+          </div>
+        )}
+        {!areas.length && !libsShown.length && <p className="text-sm text-muted">No permissions match.</p>}
       </div>
     </div>
   );
@@ -629,13 +710,14 @@ const JSON_EXAMPLE = `{
     {
       "name": "Moderators",
       "description": "Keep the library tidy",
-      "rules": { "tracks.delete": "allow", "library.upload": "allow" }
+      "rules": { "tracks.delete": "allow", "library.upload": "allow" },
+      "libraries": { "Music": { "read": "allow", "stream": "allow", "write": "allow" } }
     },
     { "name": "User", "rules": { "share.create": "deny" } }
   ]
 }`;
 
-function JsonDialog({ open, onOpenChange, onApplied }: { open: boolean; onOpenChange: (v: boolean) => void; onApplied: () => Promise<void> }) {
+function JsonDialog({ open, onOpenChange, onApplied, libraryName }: { open: boolean; onOpenChange: (v: boolean) => void; onApplied: () => Promise<void>; libraryName?: string }) {
   const [text, setText] = useState("");
   const [preview, setPreview] = useState<{ text: string; changes: string[] } | null>(null);
   const [error, setError] = useState("");
@@ -693,12 +775,12 @@ function JsonDialog({ open, onOpenChange, onApplied }: { open: boolean; onOpenCh
         <div className="space-y-3">
           <p className="text-sm text-muted">
             Paste changes to apply many at once, or load the current setup to copy or edit. Rules are <code>allow</code>, <code>deny</code> or <code>inherit</code>. Groups that don't exist are
-            created. <code>order</code> lists groups highest first. <code>members</code> replaces a group's members; <code>add_members</code> and <code>remove_members</code> change them. Only what you
+            created. <code>order</code> lists groups highest first. <code>libraries</code> sets library access by library name, with <code>read</code>, <code>stream</code> and <code>write</code>. <code>members</code> replaces a group's members; <code>add_members</code> and <code>remove_members</code> change them. Only what you
             list changes, unless a group has <code>"replace_rules": true</code>.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="secondary" onClick={() => void loadCurrent()}>Load current groups</Button>
-            <Button size="sm" variant="ghost" onClick={() => { setText(JSON_EXAMPLE); setPreview(null); setError(""); }}>Show an example</Button>
+            <Button size="sm" variant="ghost" onClick={() => { setText(libraryName ? JSON_EXAMPLE.replace('"Music"', JSON.stringify(libraryName)) : JSON_EXAMPLE.replace(/,\n\s*"libraries".*\n/, "\n")); setPreview(null); setError(""); }}>Show an example</Button>
             {text && (
               <Button size="sm" variant="ghost" onClick={() => void navigator.clipboard.writeText(text).then(() => toast.success("Copied"), () => toast.error("Could not copy"))}>
                 Copy

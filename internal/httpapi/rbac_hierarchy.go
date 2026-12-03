@@ -148,6 +148,11 @@ func (s *Server) adminRoles(w http.ResponseWriter, r *http.Request) {
 		effective[id][perm] = e
 	}
 	rows.Close()
+	libRules, err := groupLibraryRules(ctx, s.Pool)
+	if err != nil {
+		writeErr(w, 500, "db", err.Error())
+		return
+	}
 	links, _ := s.roleDiscordLinks(ctx, uuid.Nil)
 	out := make([]map[string]any, 0, len(groups))
 	for _, g := range groups {
@@ -180,6 +185,7 @@ func (s *Server) adminRoles(w http.ResponseWriter, r *http.Request) {
 			"id": g.ID.String(), "name": g.Name, "description": g.Description, "is_system": g.System,
 			"position": g.Position, "locked": lock, "member_count": g.Members,
 			"permissions": allowed, "rules": own, "effective": effective[g.ID], "discord_links": dl,
+			"library_rules": libraryRulesJSON(libRules[g.ID]),
 		})
 	}
 	writeJSON(w, 200, out)
@@ -281,8 +287,9 @@ func (s *Server) adminCreateRole(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name        string            `json:"name"`
 		Description string            `json:"description"`
-		Permissions []string          `json:"permissions"`
-		Rules       map[string]string `json:"rules"`
+		Permissions  []string                     `json:"permissions"`
+		Rules        map[string]string            `json:"rules"`
+		LibraryRules map[string]map[string]string `json:"library_rules"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeErr(w, 400, "invalid", err.Error())
@@ -317,6 +324,10 @@ func (s *Server) adminCreateRole(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "invalid", err.Error())
 		return
 	}
+	if err := setGroupLibraryRules(ctx, tx, id, name, body.LibraryRules); err != nil {
+		writeErr(w, 400, "invalid", err.Error())
+		return
+	}
 	if err := tx.Commit(ctx); err != nil {
 		writeErr(w, 500, "db", err.Error())
 		return
@@ -342,8 +353,9 @@ func (s *Server) adminPatchRole(w http.ResponseWriter, r *http.Request) {
 		Name        *string           `json:"name"`
 		Description *string           `json:"description"`
 		Permissions []string          `json:"permissions"`
-		Rules       map[string]string `json:"rules"`
-		Replace     bool              `json:"replace"`
+		Rules        map[string]string            `json:"rules"`
+		Replace      bool                         `json:"replace"`
+		LibraryRules map[string]map[string]string `json:"library_rules"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeErr(w, 400, "invalid", err.Error())
@@ -389,6 +401,10 @@ func (s *Server) adminPatchRole(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if err := setGroupLibraryRules(ctx, tx, id, name, body.LibraryRules); err != nil {
+		writeErr(w, 400, "invalid", err.Error())
+		return
+	}
 	if err := tx.Commit(ctx); err != nil {
 		writeErr(w, 500, "db", err.Error())
 		return
@@ -396,6 +412,9 @@ func (s *Server) adminPatchRole(w http.ResponseWriter, r *http.Request) {
 	meta := map[string]any{}
 	if rules != nil {
 		meta["rules"] = rules
+	}
+	if body.LibraryRules != nil {
+		meta["library_rules"] = body.LibraryRules
 	}
 	s.Audit.Event(ctx, &currentUser(r).ID, "role.patch", id.String(), r.RemoteAddr, meta)
 	writeJSON(w, 200, map[string]bool{"ok": true})
@@ -496,6 +515,8 @@ type groupSpec struct {
 	Description   *string           `json:"description,omitempty"`
 	Rules         map[string]string `json:"rules,omitempty"`
 	ReplaceRules  bool              `json:"replace_rules,omitempty"`
+	// Libraries maps a library name (or id) to {read|stream|write: rule}.
+	Libraries map[string]map[string]string `json:"libraries,omitempty"`
 	Members       *[]string         `json:"members,omitempty"`
 	AddMembers    []string          `json:"add_members,omitempty"`
 	RemoveMembers []string          `json:"remove_members,omitempty"`
@@ -526,6 +547,12 @@ func (s *Server) adminRolesExport(w http.ResponseWriter, r *http.Request) {
 		}
 		rows.Close()
 	}
+	libRules, err := groupLibraryRules(ctx, s.Pool)
+	if err != nil {
+		writeErr(w, 500, "db", err.Error())
+		return
+	}
+	libs, _ := loadLibraries(ctx, s.Pool)
 	out := groupsFile{Version: 1, Order: []string{}}
 	for _, g := range groups {
 		if g.Name == roleAdministrator {
@@ -538,6 +565,9 @@ func (s *Server) adminRolesExport(w http.ResponseWriter, r *http.Request) {
 		spec := groupSpec{Name: g.Name, Description: &d, Rules: map[string]string{}}
 		for k, v := range rules[g.ID] {
 			spec.Rules[k] = string(v)
+		}
+		if lr := libraryRulesByName(libRules[g.ID], libs); len(lr) > 0 {
+			spec.Libraries = lr
 		}
 		m := members[g.ID]
 		if m == nil {
@@ -590,6 +620,14 @@ func (s *Server) applyGroupsFile(ctx context.Context, tx pgx.Tx, file groupsFile
 	if err != nil {
 		return nil, err
 	}
+	libsBefore, err := groupLibraryRules(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	libs, err := loadLibraries(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
 	for i, spec := range file.Groups {
 		name := strings.TrimSpace(spec.Name)
 		if name == "" {
@@ -623,7 +661,7 @@ func (s *Server) applyGroupsFile(ctx context.Context, tx pgx.Tx, file groupsFile
 		case err != nil:
 			return changes, err
 		}
-		if cur == roleAdministrator && (spec.Rules != nil || spec.ReplaceRules || spec.Delete || spec.Rename != "") {
+		if cur == roleAdministrator && (spec.Rules != nil || spec.ReplaceRules || spec.Libraries != nil || spec.Delete || spec.Rename != "") {
 			return changes, errors.New("Administrator always has every permission and cannot be changed here")
 		}
 		if spec.Delete {
@@ -663,6 +701,15 @@ func (s *Server) applyGroupsFile(ctx context.Context, tx pgx.Tx, file groupsFile
 			}
 			after, _ := groupRules(ctx, tx)
 			for _, c := range diffRules(before[id], after[id]) {
+				note("%s: %s", cur, c)
+			}
+		}
+		if len(spec.Libraries) > 0 {
+			if err := setGroupLibraryRules(ctx, tx, id, cur, spec.Libraries); err != nil {
+				return changes, fmt.Errorf("%s: %v", cur, err)
+			}
+			after, _ := groupLibraryRules(ctx, tx)
+			for _, c := range diffLibraryRules(libsBefore[id], after[id], libs) {
 				note("%s: %s", cur, c)
 			}
 		}

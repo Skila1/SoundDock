@@ -52,7 +52,7 @@ type StorageRow = {
 export function AdminLibraries() {
   const [params] = useSearchParams();
   if (params.get("tab") === "storage") return <Navigate to="/admin/storage" replace />;
-  if (params.get("tab") === "access") return <Navigate to={`/admin/access${params.get("lib") ? `?lib=${params.get("lib")}` : ""}`} replace />;
+  if (params.get("tab") === "access") return <Navigate to="/admin/groups" replace />;
   return (
     <div>
       <PageHeader title="Libraries" description="Your music libraries. Scan them from the Scan page and set who can use them under IAM > Access. Removing a library never deletes files on network or local folders." />
@@ -106,7 +106,7 @@ function LibrariesTab() {
                     label={`Actions for ${l.name}`}
                     actions={[
                       { label: "Edit", icon: Pencil, onSelect: () => setEdit(l) },
-                      { label: "Manage access", icon: KeyRound, onSelect: () => navigate(`/admin/access?lib=${l.id}`) },
+                      { label: "Manage access in Groups", icon: KeyRound, onSelect: () => navigate("/admin/groups") },
                       ...(!l.is_default
                         ? [
                             {

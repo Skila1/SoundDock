@@ -35,6 +35,17 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     mkdir -p /out && \
     CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X github.com/sounddock/sounddock/internal/version.Version=${ver}" -o /out/sounddock ./cmd/sounddock && \
     CGO_ENABLED=0 go run ./cmd/schemahead > /out/schema-head
+# SoundDock Desktop for each system. The server stamps its own address into a
+# copy when someone downloads it (internal/httpapi/desktop.go).
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    mkdir -p /out/desktop && \
+    for t in windows/amd64 darwin/arm64 darwin/amd64 linux/amd64; do \
+      os="${t%/*}"; arch="${t#*/}"; ext=""; ldx=""; \
+      if [ "$os" = windows ]; then ext=".exe"; ldx="-H windowsgui"; fi; \
+      CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags="-s -w ${ldx}" \
+        -o "/out/desktop/sounddock-desktop-${os}-${arch}${ext}" ./cmd/sounddock-desktop || exit 1; \
+    done
 
 FROM debian:bookworm-slim
 ARG YT_DLP_VERSION=2026.08.19
@@ -82,6 +93,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     && chown -R sounddock:sounddock /data /libraries
 COPY --from=build /out/sounddock /usr/local/bin/sounddock
 COPY --from=build /out/schema-head /etc/sounddock/schema-head
+COPY --from=build /out/desktop /usr/local/share/sounddock/desktop
 ARG SCHEMA_HEAD=25
 LABEL org.sounddock.schema-head=${SCHEMA_HEAD}
 USER sounddock

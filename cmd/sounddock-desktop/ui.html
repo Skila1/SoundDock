@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SoundDock Desktop</title>
+<style>
+  :root { color-scheme: dark; --bg:#0b0f14; --s1:#121821; --s2:#1a222d; --b:#253041; --fg:#e8edf3; --mu:#9aa7b6; --ac:#1db954; --wa:#f5a524; --de:#f0546a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width: 440px; margin: 0 auto; padding: 20px 18px 28px; }
+  h1 { font-size: 18px; margin: 0; }
+  .sub { color: var(--mu); font-size: 12px; margin: 2px 0 18px; word-break: break-all; }
+  .card { background: var(--s1); border: 1px solid var(--b); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
+  .row { display:flex; align-items:center; gap:12px; }
+  .grow { flex:1; min-width:0; }
+  .label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--mu); margin-bottom: 6px; font-weight: 600; }
+  .song { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .muted { color: var(--mu); }
+  .small { font-size: 12px; }
+  button { font: inherit; border: 0; border-radius: 999px; padding: 8px 16px; cursor: pointer; background: var(--s2); color: var(--fg); }
+  button.primary { background: var(--ac); color: #04140a; font-weight: 600; }
+  button.link { background: none; padding: 4px 0; color: var(--mu); }
+  button.link:hover { color: var(--fg); }
+  .switch { width: 46px; height: 26px; border-radius: 999px; background: var(--s2); border: 1px solid var(--b); position: relative; padding: 0; flex-shrink: 0; }
+  .switch::after { content:""; position:absolute; top:2px; left:2px; width:20px; height:20px; border-radius:50%; background: var(--mu); transition: .15s; }
+  .switch[aria-checked="true"] { background: var(--ac); border-color: var(--ac); }
+  .switch[aria-checked="true"]::after { left: 22px; background: #04140a; }
+  .dot { width:8px; height:8px; border-radius:50%; display:inline-block; margin-right:6px; background: var(--mu); }
+  .ok .dot { background: var(--ac); } .warn .dot { background: var(--wa); } .bad .dot { background: var(--de); }
+  .code { font: 600 26px/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .12em; margin: 8px 0; }
+  .foot { display:flex; justify-content: space-between; margin-top: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>SoundDock Desktop</h1>
+  <div class="sub" id="server"></div>
+  <div id="root"></div>
+  <div class="foot">
+    <button class="link" data-act="open_sounddock">Open SoundDock</button>
+    <button class="link" data-act="quit">Quit</button>
+  </div>
+</main>
+<script>
+const base = location.pathname;
+const root = document.getElementById("root");
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const act = (action) => fetch(base + "api/action", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", "X-SoundDock-Desktop": "1" }, body: JSON.stringify({ action }) });
+
+const statusText = {
+  off: ["", "Not DJing"], starting: ["warn", "Starting..."], idle: ["ok", "Waiting for Spotify to play something"],
+  playing: ["ok", "Playing in SoundDock"], paused: ["ok", "Paused, like Spotify"], working: ["warn", "Finding the song..."],
+  not_found: ["warn", "SoundDock could not find this song, so Spotify is playing it for you"], busy: ["bad", "Someone else is DJing"],
+  blocked: ["bad", "Not allowed to DJ here"], offline: ["bad", "Can't reach SoundDock"], error: ["bad", "Something went wrong"],
+  signed_out: ["bad", "Signed out"]
+};
+
+function render(s) {
+  document.getElementById("server").textContent = s.server;
+  if (!s.signed_in) {
+    const p = s.pairing;
+    root.innerHTML = p && p.code ? `
+      <div class="card">
+        <div class="label">Sign in</div>
+        <div>Your browser opened SoundDock. Check this code matches, then choose Approve.</div>
+        <div class="code">${esc(p.code)}</div>
+        <button class="link" data-act="cancel_sign_in">Cancel</button>
+      </div>` : `
+      <div class="card">
+        <div class="label">Sign in</div>
+        <p class="muted" style="margin-top:0">Sign in with your SoundDock account to DJ from Spotify.</p>
+        ${p && p.error ? `<p class="small" style="color:var(--de)">${esc(p.error)}</p>` : ""}
+        <button class="primary" data-act="sign_in">Sign in with SoundDock</button>
+      </div>`;
+    return;
+  }
+  const sp = s.spotify || {};
+  const [tone, text] = statusText[s.dj ? s.status : "off"] || ["", s.status];
+  const song = sp.title ? `<div class="song">${esc(sp.title)}</div><div class="muted small">${esc((sp.artists || []).join(", "))}${sp.running && !sp.playing ? " &middot; paused" : ""}</div>`
+    : `<div class="muted">${esc(sp.error || (sp.running ? "Spotify is open but not playing" : "Spotify isn't playing on this computer"))}</div>`;
+  root.innerHTML = `
+    <div class="card">
+      <div class="row">
+        <div class="grow">
+          <div style="font-weight:600">DJ from Spotify</div>
+          <div class="muted small">Whatever you play in Spotify plays in SoundDock${s.target ? ` (${esc(s.target)})` : ""}. Spotify is muted while it does.</div>
+        </div>
+        <button class="switch" role="switch" aria-label="DJ from Spotify" aria-checked="${s.dj}" data-act="${s.dj ? "dj_off" : "dj_on"}"></button>
+      </div>
+      <div class="${tone} small" style="margin-top:10px"><span class="dot"></span>${esc(text)}${s.muted ? " &middot; Spotify muted" : ""}</div>
+      ${s.dj && s.message ? `<div class="muted small" style="margin-top:4px">${esc(s.message)}</div>` : ""}
+    </div>
+    <div class="card">
+      <div class="label">Spotify on this computer</div>
+      ${song}
+    </div>
+    <div class="row small muted"><div class="grow">Signed in as ${esc(s.username || "you")}</div><button class="link" data-act="sign_out">Sign out</button></div>`;
+}
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-act]");
+  if (!b) return;
+  act(b.dataset.act).then(poll);
+  if (b.dataset.act === "quit") { document.body.innerHTML = '<main><p class="muted">SoundDock Desktop has quit. You can close this window.</p></main>'; }
+});
+async function poll() {
+  try { render(await (await fetch(base + "api/state", { cache: "no-store" })).json()); } catch { /* app quit */ }
+}
+poll();
+setInterval(poll, 1000);
+addEventListener("pagehide", () => act("closing"));
+</script>
+</body>
+</html>

@@ -339,8 +339,8 @@ func UserLibraryIDs(ctx context.Context, pool *pgxpool.Pool, userID uuid.UUID) [
 	if admin {
 		rows, err = pool.Query(ctx, `SELECT id FROM libraries`)
 	} else {
-		rows, err = pool.Query(ctx, `SELECT library_id FROM library_grants WHERE user_id=$1
-			UNION SELECT lg.library_id FROM library_grants lg JOIN user_roles ur ON ur.role_id=lg.role_id WHERE ur.user_id=$1`, userID)
+		rows, err = pool.Query(ctx, `SELECT library_id FROM user_library_access WHERE user_id=$1 AND action='read' AND allowed
+			UNION SELECT library_id FROM library_grants WHERE user_id=$1 AND 'read' = ANY (actions)`, userID)
 	}
 	if err != nil {
 		return nil

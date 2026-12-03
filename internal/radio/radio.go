@@ -714,9 +714,9 @@ func (s *Service) allLibraries(ctx context.Context) []uuid.UUID {
 
 func (s *Service) userLibraries(ctx context.Context, userID uuid.UUID) []uuid.UUID {
 	rows, err := s.pool.Query(ctx, `
-		SELECT library_id FROM library_grants WHERE user_id=$1
+		SELECT library_id FROM user_library_access WHERE user_id=$1 AND action='read' AND allowed
 		UNION
-		SELECT lg.library_id FROM library_grants lg JOIN user_roles ur ON ur.role_id=lg.role_id WHERE ur.user_id=$1
+		SELECT library_id FROM library_grants WHERE user_id=$1 AND 'read' = ANY (actions)
 		UNION
 		SELECT l.id FROM libraries l
 		WHERE EXISTS (

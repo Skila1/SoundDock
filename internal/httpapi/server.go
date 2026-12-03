@@ -135,6 +135,9 @@ func (s *Server) Router() http.Handler {
 		r.Get("/auth/discord/callback", s.discordLoginCallback)
 		r.Get("/auth/csrf", s.csrf)
 		r.Get("/oauth/{provider}/callback", s.oauthCallback)
+		// SoundDock Desktop sign-in: the app asks for a code, then collects its token.
+		r.With(s.limit(ratelimit.ClassAuth)).Post("/public/desktop/pair", s.desktopPairStart)
+		r.With(s.limit(ratelimit.ClassShare)).Post("/public/desktop/pair/poll", s.desktopPairPoll)
 		// Share links: anyone with the link, no account.
 		r.Route("/public/shares/{token}", func(r chi.Router) {
 			r.With(s.limit(ratelimit.ClassShare)).Get("/", s.publicShareGet)
@@ -287,6 +290,14 @@ func (s *Server) Router() http.Handler {
 			})
 
 			r.Post("/stream-tokens", s.requirePerm("tracks.stream", s.streamTokens))
+			r.Get("/desktop/builds", s.desktopDownloads)
+			r.Get("/desktop/builds/{build}", s.desktopDownload)
+			r.Get("/me/desktop/pair/{code}", s.desktopPairGet)
+			r.Post("/me/desktop/pair/{code}", s.desktopPairApprove)
+			r.Delete("/me/desktop/pair/{code}", s.desktopPairDeny)
+			r.Get("/me/dj", s.djStatus)
+			r.Post("/me/dj/now-playing", s.requirePerm("party.dj", s.djNowPlaying))
+			r.Delete("/me/dj", s.djStop)
 			r.Get("/shares", s.myShares)
 			r.Post("/shares", s.requirePerm("share.create", s.createShare))
 			r.Patch("/shares/{id}", s.patchShare)
@@ -350,6 +361,7 @@ func (s *Server) Router() http.Handler {
 					r.Get("/users/{id}", s.adminGetUser)
 					r.Get("/users/{id}/playback", s.adminUserPlayback)
 					r.Get("/users/{id}/library", s.adminUserPersonalLibrary)
+					r.Get("/users/{id}/library-grants", s.adminUserLibraryGrants)
 					r.Get("/discord-users/{discordID}/library", s.adminDiscordPersonalLibrary)
 					r.Patch("/users/{id}", s.adminPatchUser)
 					r.Delete("/users/{id}/identities/discord", s.adminUnlinkDiscord)
@@ -936,69 +948,32 @@ func idsOrEmpty(ids []uuid.UUID) []uuid.UUID {
 
 const settingLibraryGrantsStrict = "library_grants_strict"
 
-// Catalogue actions on library_grants.actions. "admin" on a row is not a
-// catalogue action; unknown-only rows follow empty-actions compatibility.
+// Catalogue actions a library grant can allow or deny. "admin" on a row is
+// not a catalogue action and is ignored.
 var knownLibraryGrantActions = map[string]struct{}{
 	"read": {}, "stream": {}, "write": {},
 }
 
-func (s *Server) libraryGrantsStrict(ctx context.Context) bool {
-	if s == nil || s.Pool == nil {
-		return false
-	}
-	var on bool
-	s.settingJSON(ctx, settingLibraryGrantsStrict, &on)
-	return on
-}
+// libraryGrantsStrict is always on since group library access became
+// ordered (migration 0036): every grant row means exactly what it lists.
+func (s *Server) libraryGrantsStrict(context.Context) bool { return true }
 
 func (s *Server) adminLibraryGrantsStrictGet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"library_grants_strict": s.libraryGrantsStrict(r.Context())})
 }
 
+// adminLibraryGrantsStrictPut is kept so old clients do not break. Strict
+// mode can no longer be turned off.
 func (s *Server) adminLibraryGrantsStrictPut(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		LibraryGrantsStrict *bool `json:"library_grants_strict"`
-	}
-	if err := decodeJSON(r, &body); err != nil || body.LibraryGrantsStrict == nil {
-		writeErr(w, 400, "invalid", "library_grants_strict required")
-		return
-	}
-	if err := s.putSetting(r.Context(), settingLibraryGrantsStrict, *body.LibraryGrantsStrict); err != nil {
-		writeErr(w, 500, "db", err.Error())
-		return
-	}
-	if s.Audit != nil {
-		s.Audit.Event(r.Context(), &currentUser(r).ID, "library_grants_strict.update", "", r.RemoteAddr, map[string]any{
-			"library_grants_strict": *body.LibraryGrantsStrict,
-		})
-	}
-	writeJSON(w, 200, map[string]bool{"library_grants_strict": *body.LibraryGrantsStrict})
+	writeJSON(w, 200, map[string]bool{"library_grants_strict": true})
 }
 
-// grantActionsAllow reports whether a grant row covers want.
-// Compatibility (strict=false): empty or unknown actions grant read+stream
-// (current visibility). strict=true requires the action to be listed.
-func grantActionsAllow(actions []string, want string, strict bool) bool {
-	if want == "" {
-		return false
-	}
-	hasKnown := false
-	for _, a := range actions {
-		if _, ok := knownLibraryGrantActions[a]; ok {
-			hasKnown = true
-		}
-		if a == want {
-			return true
-		}
-	}
-	if strict {
-		return false
-	}
-	if !hasKnown && (want == "read" || want == "stream") {
-		return true
-	}
-	return false
-}
+// userLibrariesSQL lists the libraries where a person may do $2: what their
+// highest group decides (see migration 0036), plus access given to them alone.
+const userLibrariesSQL = `
+	SELECT library_id FROM user_library_access WHERE user_id=$1 AND action=$2 AND allowed
+	UNION
+	SELECT library_id FROM library_grants WHERE user_id=$1 AND $2 = ANY (actions)`
 
 func (s *Server) libraryIDs(ctx context.Context, u *auth.User) []uuid.UUID {
 	return s.libraryIDsFor(ctx, u, "read")
@@ -1022,29 +997,15 @@ func (s *Server) libraryIDsFor(ctx context.Context, u *auth.User, action string)
 		}
 		return idsOrEmpty(ids)
 	}
-	rows, err := s.Pool.Query(ctx, `
-		SELECT library_id, actions FROM library_grants WHERE user_id=$1
-		UNION ALL
-		SELECT lg.library_id, lg.actions FROM library_grants lg
-		JOIN user_roles ur ON ur.role_id=lg.role_id WHERE ur.user_id=$1`, u.ID)
+	rows, err := s.Pool.Query(ctx, userLibrariesSQL, u.ID, action)
 	if err != nil {
 		return []uuid.UUID{}
 	}
 	defer rows.Close()
-	strict := s.libraryGrantsStrict(ctx)
-	allowed := map[uuid.UUID]struct{}{}
 	var ids []uuid.UUID
 	for rows.Next() {
 		var id uuid.UUID
-		var actions []string
-		if err := rows.Scan(&id, &actions); err != nil {
-			continue
-		}
-		if _, ok := allowed[id]; ok {
-			continue
-		}
-		if grantActionsAllow(actions, action, strict) {
-			allowed[id] = struct{}{}
+		if err := rows.Scan(&id); err == nil {
 			ids = append(ids, id)
 		}
 	}

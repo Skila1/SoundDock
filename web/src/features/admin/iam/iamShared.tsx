@@ -37,6 +37,7 @@ export type GroupRow = {
   /** The group's own settings; a permission not listed inherits. */
   rules?: Record<string, "allow" | "deny">;
   effective?: Record<string, { allowed: boolean; from: string | null }>;
+  library_rules?: Record<string, Partial<Record<"read" | "stream" | "write", "allow" | "deny">>>;
 };
 
 export type DiscordGuild = { id: string; name?: string; enabled?: boolean; default_volume?: number; queue_limit?: number };

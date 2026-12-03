@@ -17,7 +17,6 @@ import {
   RefreshCw,
   ScanSearch,
   Server,
-  ShieldCheck,
   SlidersHorizontal,
   Timer,
   Users,
@@ -74,7 +73,6 @@ export const adminNavGroups: readonly AdminNavGroup[] = [
     links: [
       { to: "users", label: "Users", icon: Users },
       { to: "groups", label: "Groups", icon: UsersRound },
-      { to: "access", label: "Access", icon: ShieldCheck },
       { to: "connected", label: "Connected Services", icon: Link2 },
       { to: "shares", label: "Share Links", icon: Share2 }
     ]
@@ -118,7 +116,8 @@ export const legacyAdminRedirects: Readonly<Record<string, string>> = {
   webhooks: "/admin/integrations?tab=webhooks",
   quotas: "/admin/users",
   roles: "/admin/groups",
-  grants: "/admin/access",
+  grants: "/admin/groups",
+  access: "/admin/groups",
   discord: "/admin/discord/servers",
   "discord-bot": "/admin/discord/bot",
   "duplicate-review": "/admin/scan?tab=duplicates",

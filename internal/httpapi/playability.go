@@ -205,6 +205,12 @@ func (s *Server) attachQueueMediaState(ctx context.Context, q map[string]any) {
 	if q == nil || s == nil || s.Pool == nil {
 		return
 	}
+	// Who is DJing this session from Spotify, so players can say so.
+	if sid, ok := q["id"].(uuid.UUID); ok {
+		if dj := s.sessionDJ(ctx, sid); dj != nil {
+			q["dj"] = dj
+		}
+	}
 	ids := queueTrackIDs(q)
 	if len(ids) == 0 {
 		return

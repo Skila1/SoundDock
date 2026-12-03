@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Download, GripVertical, History, ListMusic, ListPlus, MoreHorizontal, PanelRightClose, Pin, PinOff, Play, Trash2, Undo2, X } from "lucide-react";
+import { Disc3, Download, GripVertical, History, ListMusic, ListPlus, MoreHorizontal, PanelRightClose, Pin, PinOff, Play, Trash2, Undo2, X } from "lucide-react";
 import { fillableTrackIds, saveTracksOffline } from "@/lib/offlineFill";
 import { addTracksToPlaylist, downloadTrack } from "@/components/media/TrackList";
 import { Button } from "@/components/ui/button";
@@ -554,7 +554,14 @@ export function QueuePanel({
           <>
             {now && (
               <section>
-                <div className="mb-1 px-2 text-xs font-semibold uppercase tracking-wide text-subtle">Now playing</div>
+                <div className="mb-1 flex items-center gap-2 px-2 text-xs font-semibold uppercase tracking-wide text-subtle">
+                  Now playing
+                  {p.queue?.dj && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-2 py-0.5 normal-case tracking-normal text-accent" title="Following what they play in Spotify">
+                      <Disc3 className="h-3 w-3" /> {p.queue.dj.name} is DJing from Spotify
+                    </span>
+                  )}
+                </div>
                 {row(now, current, { nowPlaying: true })}
               </section>
             )}

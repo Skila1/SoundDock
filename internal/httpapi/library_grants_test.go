@@ -15,40 +15,6 @@ import (
 	"github.com/sounddock/sounddock/internal/stream"
 )
 
-func TestGrantActionsAllow(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		name    string
-		actions []string
-		want    string
-		strict  bool
-		allow   bool
-	}{
-		{"default read+stream empty", nil, "read", false, true},
-		{"empty stream compat", []string{}, "stream", false, true},
-		{"empty write no", []string{}, "write", false, false},
-		{"unknown as visibility", []string{"admin"}, "read", false, true},
-		{"unknown stream compat", []string{"foo"}, "stream", false, true},
-		{"unknown write no", []string{"foo"}, "write", false, false},
-		{"explicit read only", []string{"read"}, "stream", false, false},
-		{"explicit read ok", []string{"read"}, "read", false, true},
-		{"explicit stream", []string{"read", "stream"}, "stream", false, true},
-		{"write listed", []string{"write"}, "write", false, true},
-		{"write listed no read", []string{"write"}, "read", false, false},
-		{"strict empty hidden", []string{}, "read", true, false},
-		{"strict unknown hidden", []string{"foo"}, "stream", true, false},
-		{"strict explicit", []string{"read"}, "read", true, true},
-		{"strict missing stream", []string{"read"}, "stream", true, false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := grantActionsAllow(c.actions, c.want, c.strict); got != c.allow {
-				t.Fatalf("grantActionsAllow(%v, %s, strict=%v)=%v want %v", c.actions, c.want, c.strict, got, c.allow)
-			}
-		})
-	}
-}
-
 func TestDuplicatesRouteRegistered(t *testing.T) {
 	h := (&Server{}).Router()
 	r, ok := h.(*chi.Mux)
@@ -165,7 +131,7 @@ func TestLibraryIDsAdminSeesAllNonAdminGrantedOnly(t *testing.T) {
 	}
 }
 
-func TestLibraryIDsEmptyActionsCompatAndStrict(t *testing.T) {
+func TestLibraryIDsEmptyUserGrantGivesNothing(t *testing.T) {
 	pool := testPool(t)
 	ctx := context.Background()
 	s := &Server{Pool: pool}
@@ -176,19 +142,8 @@ func TestLibraryIDsEmptyActionsCompatAndStrict(t *testing.T) {
 		t.Fatal(err)
 	}
 	user := &auth.User{ID: fix.userID, Username: "user"}
-	got := s.libraryIDs(ctx, user)
-	if !uuidIn(got, fix.libA) {
-		t.Fatalf("empty actions visible when strict=false, got %v", got)
-	}
-	if err := s.putSetting(ctx, settingLibraryGrantsStrict, true); err != nil {
-		t.Fatal(err)
-	}
-	hidden := s.libraryIDs(ctx, user)
-	if uuidIn(hidden, fix.libA) {
-		t.Fatalf("empty actions hidden when strict=true without read, got %v", hidden)
-	}
-	if uuidIn(s.libraryIDsFor(ctx, user, "stream"), fix.libA) {
-		t.Fatal("strict empty should not grant stream")
+	if uuidIn(s.libraryIDs(ctx, user), fix.libA) || uuidIn(s.libraryIDsFor(ctx, user, "stream"), fix.libA) {
+		t.Fatal("a grant row only gives what it lists")
 	}
 }
 

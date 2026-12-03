@@ -40,7 +40,6 @@ const AdminRoles = lazy(() => import("@/features/admin/AdminRoles").then((m) => 
 const AdminDiscord = lazy(() => import("@/features/admin/AdminDiscord").then((m) => ({ default: m.AdminDiscord })));
 const AdminLibraries = lazy(() => import("@/features/admin/AdminLibraries").then((m) => ({ default: m.AdminLibraries })));
 const AdminStorage = lazy(() => import("@/features/admin/AdminLibraries").then((m) => ({ default: m.AdminStorage })));
-const AdminAccess = lazy(() => import("@/features/admin/iam/AdminAccess").then((m) => ({ default: m.AdminAccess })));
 const AdminDiscordServers = lazy(() => import("@/features/admin/discord/AdminDiscordServers").then((m) => ({ default: m.AdminDiscordServers })));
 const AdminDiscordServer = lazy(() => import("@/features/admin/discord/AdminDiscordServers").then((m) => ({ default: m.AdminDiscordServer })));
 const AdminDiscordBot = lazy(() => import("@/features/admin/system/DiscordBot").then((m) => ({ default: m.AdminDiscordBot })));
@@ -59,6 +58,7 @@ const PersonalLibraryPage = lazy(() => import("@/features/library/PersonalLibrar
 const PublicProfilePage = lazy(() => import("@/features/library/PublicProfilePage").then((m) => ({ default: m.PublicProfilePage })));
 const UploadPage = lazy(() => import("@/features/upload/UploadPage").then((m) => ({ default: m.UploadPage })));
 const ImportPage = lazy(() => import("@/features/imports/ImportPage").then((m) => ({ default: m.ImportPage })));
+const DesktopPage = lazy(() => import("@/features/desktop/DesktopPage").then((m) => ({ default: m.DesktopPage })));
 const ShareLinksPage = lazy(() => import("@/features/share/ShareLinksPage").then((m) => ({ default: m.ShareLinksPage })));
 const ProfilePage = lazy(() => import("@/features/profile/ProfilePage").then((m) => ({ default: m.ProfilePage })));
 
@@ -162,6 +162,7 @@ export function AppRouter() {
           <Route path="/profile/devices" element={<DevicesPage />} />
           <Route path="/profile/party" element={<PartyLink />} />
           <Route path="/profile/shares" element={<ShareLinksPage />} />
+          <Route path="/desktop" element={<DesktopPage />} />
           <Route path="/admin" element={user.is_admin ? <AdminLayout /> : <ForbiddenPage />}>
             <Route index element={<AdminDashboard />} />
             <Route path="activity" element={<AdminActivity />} />
@@ -176,7 +177,6 @@ export function AppRouter() {
             <Route path="discord/servers/:id" element={<AdminDiscordServer />} />
             <Route path="discord/bot" element={<AdminDiscordBot />} />
             <Route path="discord/sign-in" element={<AdminDiscord bot={false} />} />
-            <Route path="access" element={<AdminAccess />} />
             <Route path="libraries" element={<AdminLibraries />} />
             <Route path="storage" element={<AdminStorage />} />
             <Route path="scan" element={<AdminScan />} />
