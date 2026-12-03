@@ -6,6 +6,8 @@
 *.dll
 *.so
 *.dylib
+# Made by the image build (cmd/sounddock-desktop/appicon)
+*.syso
 
 # Web
 web/node_modules/

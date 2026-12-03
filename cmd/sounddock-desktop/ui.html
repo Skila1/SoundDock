@@ -4,12 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SoundDock Desktop</title>
+<link rel="icon" type="image/png" href="icon.png">
 <style>
   :root { color-scheme: dark; --bg:#0b0f14; --s1:#121821; --s2:#1a222d; --b:#253041; --fg:#e8edf3; --mu:#9aa7b6; --ac:#1db954; --wa:#f5a524; --de:#f0546a; }
   * { box-sizing: border-box; }
   body { margin:0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--fg); }
   main { max-width: 440px; margin: 0 auto; padding: 20px 18px 28px; }
-  h1 { font-size: 18px; margin: 0; }
+  h1 { font-size: 18px; margin: 0; display:flex; align-items:center; gap:10px; }
+  h1 img { width: 30px; height: 30px; border-radius: 8px; }
   .sub { color: var(--mu); font-size: 12px; margin: 2px 0 18px; word-break: break-all; }
   .card { background: var(--s1); border: 1px solid var(--b); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
   .row { display:flex; align-items:center; gap:12px; }
@@ -34,7 +36,7 @@
 </head>
 <body>
 <main>
-  <h1>SoundDock Desktop</h1>
+  <h1><img src="icon.png" alt="">SoundDock Desktop</h1>
   <div class="sub" id="server"></div>
   <div id="root"></div>
   <div class="foot">

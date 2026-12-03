@@ -118,7 +118,9 @@ func (s *Server) desktopDownload(w http.ResponseWriter, r *http.Request) {
 	ctype := "application/octet-stream"
 	switch build.Kind {
 	case "app":
-		if body, err = zipMacApp(stamped); err != nil {
+		// The logo for the .app, made by the image build; the bundle works without it.
+		icns, _ := os.ReadFile(filepath.Join(s.desktopDir(), "SoundDock.icns"))
+		if body, err = zipMacApp(stamped, icns); err != nil {
 			writeErr(w, 500, "desktop", err.Error())
 			return
 		}
@@ -161,14 +163,15 @@ const macInfoPlist = `<?xml version="1.0" encoding="UTF-8"?>
 <key>CFBundleIdentifier</key><string>app.sounddock.desktop</string>
 <key>CFBundleExecutable</key><string>sounddock-desktop</string>
 <key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleIconFile</key><string>SoundDock</string>
 <key>CFBundleShortVersionString</key><string>1.0</string>
 <key>LSUIElement</key><true/>
 <key>NSAppleEventsUsageDescription</key><string>SoundDock Desktop reads what Spotify is playing and mutes it while you DJ.</string>
 </dict></plist>
 `
 
-// zipMacApp wraps a Mac build in a minimal .app bundle.
-func zipMacApp(bin []byte) ([]byte, error) {
+// zipMacApp wraps a Mac build in a minimal .app bundle, with its icon if there is one.
+func zipMacApp(bin, icns []byte) ([]byte, error) {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	add := func(name string, mode os.FileMode, data []byte) error {
@@ -186,6 +189,11 @@ func zipMacApp(bin []byte) ([]byte, error) {
 	}
 	if err := add("SoundDock Desktop.app/Contents/MacOS/sounddock-desktop", 0o755, bin); err != nil {
 		return nil, err
+	}
+	if len(icns) > 0 {
+		if err := add("SoundDock Desktop.app/Contents/Resources/SoundDock.icns", 0o644, icns); err != nil {
+			return nil, err
+		}
 	}
 	if err := zw.Close(); err != nil {
 		return nil, err

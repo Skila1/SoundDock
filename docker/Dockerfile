@@ -40,6 +40,8 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     mkdir -p /out/desktop && \
+    go run ./cmd/sounddock-desktop/appicon -in web/dist/icons/icon-512.png \
+      -syso cmd/sounddock-desktop/rsrc_windows_amd64.syso -icns /out/desktop/SoundDock.icns && \
     for t in windows/amd64 darwin/arm64 darwin/amd64 linux/amd64; do \
       os="${t%/*}"; arch="${t#*/}"; ext=""; ldx=""; \
       if [ "$os" = windows ]; then ext=".exe"; ldx="-H windowsgui"; fi; \

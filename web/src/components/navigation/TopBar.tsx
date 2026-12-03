@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Check, Menu, Moon, Palette, Rows3, Sun } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Download, Menu, Moon, Palette, Rows3, Sun } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -16,6 +16,8 @@ export function TopBar({ title, user }: { title?: string; user: User }) {
   const theme = useTheme();
   const prefs = usePrefs();
   const ui = useUi();
+  // SoundDock Desktop is for DJing from Spotify, so only people who can DJ see it.
+  const canInstall = user.is_admin || user.permissions?.includes("party.dj");
   return (
       <header className="sd-topbar sticky top-0 z-20 flex h-[calc(3.75rem+env(safe-area-inset-top))] shrink-0 items-center gap-1.5 border-b border-border bg-background/85 pt-[env(safe-area-inset-top)] px-3 backdrop-blur-xl supports-[backdrop-filter]:bg-background/70 md:px-6">
       <PrefsSync />
@@ -32,6 +34,16 @@ export function TopBar({ title, user }: { title?: string; user: User }) {
       <div className="mx-auto min-w-0 max-w-2xl flex-1">
         <CommandSearch />
       </div>
+      {canInstall && (
+        <Button
+          size="sm"
+          onClick={() => nav("/desktop")}
+          title="Install SoundDock Desktop"
+          className="hidden bg-[#1db954] text-[#04140a] shadow-sm hover:bg-[#1ed760] md:inline-flex"
+        >
+          <Download /> Install
+        </Button>
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button size="icon" variant="ghost" aria-label="Appearance">

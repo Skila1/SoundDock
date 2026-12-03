@@ -27,6 +27,9 @@ import (
 //go:embed ui.html
 var uiHTML []byte
 
+//go:embed icon.png
+var iconPNG []byte
+
 type config struct {
 	Server   string `json:"server"`
 	Token    string `json:"token,omitempty"`
@@ -392,6 +395,11 @@ func (a *app) routes() http.Handler {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write(uiHTML)
+	})
+	mux.HandleFunc(p+"icon.png", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "max-age=86400")
+		_, _ = w.Write(iconPNG)
 	})
 	mux.HandleFunc(p+"api/ping", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok")) })
 	mux.HandleFunc(p+"api/state", a.handleState)

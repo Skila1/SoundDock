@@ -195,7 +195,7 @@ func publicCall(t *testing.T, h http.HandlerFunc, body any) (int, map[string]any
 
 func TestDesktopZips(t *testing.T) {
 	for name, build := range map[string]func([]byte) ([]byte, error){
-		"mac":   zipMacApp,
+		"mac":   func(b []byte) ([]byte, error) { return zipMacApp(b, []byte("icns")) },
 		"linux": func(b []byte) ([]byte, error) { return zipSingle("sounddock-desktop", b) },
 	} {
 		out, err := build([]byte("binary"))
