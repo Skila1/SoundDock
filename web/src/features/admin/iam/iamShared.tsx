@@ -28,8 +28,15 @@ export type GroupRow = {
   description?: string;
   is_system?: boolean;
   member_count?: number;
+  /** Permissions this group ends up with, after inheritance. */
   permissions?: string[];
   discord_links?: DiscordLink[];
+  /** Higher is stronger. Administrator is always highest, User always lowest. */
+  position?: number;
+  locked?: "top" | "bottom" | "";
+  /** The group's own settings; a permission not listed inherits. */
+  rules?: Record<string, "allow" | "deny">;
+  effective?: Record<string, { allowed: boolean; from: string | null }>;
 };
 
 export type DiscordGuild = { id: string; name?: string; enabled?: boolean; default_volume?: number; queue_limit?: number };

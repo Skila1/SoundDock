@@ -294,7 +294,7 @@ function UserDrawer({
       >
         {user && (
           <>
-            <DrawerSection title="Groups" description="Groups decide what this person can do.">
+            <DrawerSection title="Groups" description="Listed highest first. The highest group decides each permission; groups below fill in what it leaves to inherit.">
               <div className="flex flex-wrap items-center gap-1.5">
                 {(user.roles || []).map((r) => {
                   const g = groups.find((x) => x.name === r);

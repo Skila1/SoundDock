@@ -126,11 +126,11 @@ const adminUserSQL = `
 			COALESCE((
 				SELECT r.name FROM user_roles ur JOIN roles r ON r.id = ur.role_id
 				WHERE ur.user_id = u.id
-				ORDER BY CASE r.name WHEN 'Administrator' THEN 0 ELSE 1 END
+				ORDER BY r.position DESC, r.name
 				LIMIT 1
 			), 'User'),
 			COALESCE((
-				SELECT array_agg(r.name ORDER BY CASE r.name WHEN 'Administrator' THEN 0 ELSE 1 END, r.name)
+				SELECT array_agg(r.name ORDER BY r.position DESC, r.name)
 				FROM user_roles ur JOIN roles r ON r.id = ur.role_id
 				WHERE ur.user_id = u.id
 			), ARRAY[]::text[])

@@ -219,10 +219,8 @@ func AdminUser(ctx context.Context, pool *pgxpool.Pool, userID uuid.UUID) bool {
 	var ok bool
 	_ = pool.QueryRow(ctx, `
 		SELECT EXISTS (SELECT 1 FROM users u
-			JOIN user_roles ur ON ur.user_id=u.id
-			JOIN role_permissions rp ON rp.role_id=ur.role_id
-			JOIN permissions p ON p.id=rp.permission_id
-			WHERE u.id=$1 AND NOT u.disabled AND p.name='admin')`, userID).Scan(&ok)
+			JOIN user_effective_permissions e ON e.user_id=u.id
+			WHERE u.id=$1 AND NOT u.disabled AND e.permission='admin' AND e.allowed)`, userID).Scan(&ok)
 	return ok
 }
 

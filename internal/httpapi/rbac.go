@@ -22,29 +22,6 @@ func (s *Server) adminPermissions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, scanMaps(rows, "name", "description"))
 }
 
-func (s *Server) adminRoles(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.Pool.Query(r.Context(), `
-		SELECT r.id::text, r.name, r.description, r.is_system,
-			(SELECT count(*) FROM user_roles ur WHERE ur.role_id=r.id),
-			COALESCE((SELECT array_agg(p.name ORDER BY p.name) FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id WHERE rp.role_id=r.id), ARRAY[]::text[])
-		FROM roles r ORDER BY r.is_system DESC, r.name`)
-	if err != nil {
-		writeErr(w, 500, "db", err.Error())
-		return
-	}
-	defer rows.Close()
-	list := scanMaps(rows, "id", "name", "description", "is_system", "member_count", "permissions")
-	links, _ := s.roleDiscordLinks(r.Context(), uuid.Nil)
-	for _, row := range list {
-		id, _ := row["id"].(string)
-		row["discord_links"] = links[id]
-		if row["discord_links"] == nil {
-			row["discord_links"] = []any{}
-		}
-	}
-	writeJSON(w, 200, list)
-}
-
 func (s *Server) roleDiscordLinks(ctx context.Context, roleID uuid.UUID) (map[string][]map[string]any, error) {
 	q := `SELECT role_id::text, guild_id, discord_role_id FROM role_discord_links`
 	var args []any
@@ -66,97 +43,6 @@ func (s *Server) roleDiscordLinks(ctx context.Context, roleID uuid.UUID) (map[st
 		out[rid] = append(out[rid], map[string]any{"guild_id": gid, "discord_role_id": did})
 	}
 	return out, nil
-}
-
-func (s *Server) adminCreateRole(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Name        string   `json:"name"`
-		Description string   `json:"description"`
-		Permissions []string `json:"permissions"`
-	}
-	if err := decodeJSON(r, &body); err != nil {
-		writeErr(w, 400, "invalid", err.Error())
-		return
-	}
-	name := strings.TrimSpace(body.Name)
-	if name == "" {
-		writeErr(w, 400, "invalid", "name required")
-		return
-	}
-	if strings.EqualFold(name, "Administrator") || strings.EqualFold(name, "User") {
-		writeErr(w, 400, "invalid", "that name is reserved")
-		return
-	}
-	var id uuid.UUID
-	err := s.Pool.QueryRow(r.Context(), `INSERT INTO roles (name, description, is_system) VALUES ($1,$2,false) RETURNING id`, name, strings.TrimSpace(body.Description)).Scan(&id)
-	if err != nil {
-		writeErr(w, 400, "role", err.Error())
-		return
-	}
-	s.replaceRolePermissions(r.Context(), id, body.Permissions)
-	s.Audit.Event(r.Context(), &currentUser(r).ID, "role.create", name, r.RemoteAddr, nil)
-	writeJSON(w, 201, map[string]any{"id": id})
-}
-
-func (s *Server) adminPatchRole(w http.ResponseWriter, r *http.Request) {
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, 400, "invalid", "invalid role id")
-		return
-	}
-	var name string
-	var system bool
-	if err := s.Pool.QueryRow(r.Context(), `SELECT name, is_system FROM roles WHERE id=$1`, id).Scan(&name, &system); err != nil {
-		writeErr(w, 404, "not_found", "group not found")
-		return
-	}
-	var body struct {
-		Name        *string  `json:"name"`
-		Description *string  `json:"description"`
-		Permissions []string `json:"permissions"`
-	}
-	if err := decodeJSON(r, &body); err != nil {
-		writeErr(w, 400, "invalid", err.Error())
-		return
-	}
-	if body.Name != nil {
-		n := strings.TrimSpace(*body.Name)
-		if n == "" {
-			writeErr(w, 400, "invalid", "name required")
-			return
-		}
-		if system && n != name {
-			writeErr(w, 400, "system", "built-in groups cannot be renamed")
-			return
-		}
-		_, _ = s.Pool.Exec(r.Context(), `UPDATE roles SET name=$2 WHERE id=$1`, id, n)
-	}
-	if body.Description != nil {
-		_, _ = s.Pool.Exec(r.Context(), `UPDATE roles SET description=$2 WHERE id=$1`, id, strings.TrimSpace(*body.Description))
-	}
-	if body.Permissions != nil {
-		if name == "Administrator" {
-			writeErr(w, 400, "system", "Administrator always has every permission")
-			return
-		}
-		s.replaceRolePermissions(r.Context(), id, body.Permissions)
-	}
-	s.Audit.Event(r.Context(), &currentUser(r).ID, "role.patch", id.String(), r.RemoteAddr, nil)
-	writeJSON(w, 200, map[string]bool{"ok": true})
-}
-
-func (s *Server) replaceRolePermissions(ctx context.Context, roleID uuid.UUID, names []string) {
-	_, _ = s.Pool.Exec(ctx, `DELETE FROM role_permissions WHERE role_id=$1`, roleID)
-	for _, name := range names {
-		name = strings.TrimSpace(name)
-		if name == "" || name == "admin" {
-			continue
-		}
-		_, _ = s.Pool.Exec(ctx, `
-			INSERT INTO role_permissions (role_id, permission_id)
-			SELECT $1, id FROM permissions WHERE name=$2
-			ON CONFLICT DO NOTHING`, roleID, name)
-	}
 }
 
 func (s *Server) adminDeleteRole(w http.ResponseWriter, r *http.Request) {
